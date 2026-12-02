@@ -1,0 +1,74 @@
+{
+  "name": "ai",
+  "version": "0.1.0",
+  "tablePrefix": "ai_",
+  "description": "Every AI key your site uses, in one place. Paste in keys for Google, OpenAI, Claude and ElevenLabs once, and the rest of the site borrows them. On top of that it makes AI product photos in the shop's Images tab, drafts replies to your customers in the inbox, and checks the spelling and grammar of outgoing emails before they are sent.",
+  "requiresCoreVersion": "0.5.1763",
+  "permissions": [
+    "ai.manage"
+  ],
+  "requiredEnvVars": [
+    {
+      "name": "ENCRYPTION_KEY",
+      "required": true
+    },
+    {
+      "name": "GOOGLE_AI_STUDIO_API_KEY",
+      "required": false
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "required": false
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "required": false
+    },
+    {
+      "name": "ELEVENLABS_API_KEY",
+      "required": false
+    }
+  ],
+  "cookieCategories": [],
+  "settingsTabs": [
+    {
+      "id": "ai",
+      "label": "AI",
+      "permission": "ai.manage",
+      "import": "./components/admin/SettingsTab",
+      "component": "AiSettingsTab"
+    }
+  ],
+  "extensionPoints": [
+    {
+      "point": "core.reply-suggestions",
+      "id": "ai",
+      "serverOnly": true,
+      "import": "./lib/reply-suggestions",
+      "component": "aiReplySuggester"
+    },
+    {
+      "point": "ai.proofreader",
+      "id": "ai",
+      "serverOnly": true,
+      "import": "./lib/proofreader",
+      "component": "aiProofreader"
+    },
+    {
+      "point": "shop.product-editor-media-sections",
+      "id": "ai-product-photos",
+      "order": 20,
+      "permission": "shop.products",
+      "import": "./components/admin/ProductPhotosSection",
+      "component": "ProductPhotosSection"
+    }
+  ],
+  "teardown": [
+    "ai_job_source_images",
+    "ai_job_images",
+    "ai_jobs",
+    "ai_settings",
+    "ai_legacy_settled",
+    "ai_keys"
+  ]
+}
