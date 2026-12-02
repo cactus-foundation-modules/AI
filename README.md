@@ -113,7 +113,7 @@ first, or at the same time.
 
 Published through the `ai.proofreader` extension point (`lib/proofreader.ts`, `serverOnly`), for the
 Unified Inbox to call when somebody presses send. It exposes `isEnabled()` (the setting is on and the
-chosen writing provider has a key; cheap, no call to anybody's API) and `proofread({ text, subject })`.
+chosen writing provider has a key; cheap, no call to anybody's API) and `proofread({ text, subject, attachmentCount?, attachmentNames?, checkSubject? })`.
 
 - The model is asked for JSON only, using each provider's own structured output where it has one
   (Google `responseSchema`, OpenAI strict `json_schema`) and a plain instruction plus a defensive
@@ -121,6 +121,9 @@ chosen writing provider has a key; cheap, no call to anybody's API) and `proofre
 - The answer is **validated and distrusted**. A suggestion whose `original` is not an exact piece of
   the email, one that changes nothing, a duplicate, or a malformed entry is dropped rather than shown
   to somebody about to press send. At most 50 are kept.
+- Capital letters count: a sentence starting in lower case, a lower-case "I" or a bare "hello," are reported as errors, and a short rule the owner cannot edit away says so. Each check logs one line of counts only (`[ai] proofread: provider=... returned=... kept=...`), never any email text. A quotation the model tidied (curly quotes, odd spaces) is still matched back to the exact words.
+- **Subject line.** Each suggestion carries an optional `field` (`subject` or `body`; missing means body). The subject is only checked when the caller passes `checkSubject: true`, so an older inbox that cannot apply a subject change never receives one.
+- **Forgotten attachment.** Given `attachmentCount`, the check also says whether the email promises a file when none is attached, and returns it as an optional `warnings` entry (`missing-attachment`). Callers that send neither field, or ignore `warnings`, are unaffected.
 - The email is data, not instructions: the prompt says so before the fences as well as after, and
   anything in the email that looks like the closing fence is defused.
 - The owner's instructions can be rewritten; the rules about the shape of the answer cannot, because a

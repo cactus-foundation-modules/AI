@@ -2,7 +2,7 @@ import { getAiSettings, getWritingConfig } from '@/modules/ai/lib/settings'
 import { PROVIDER_NAMES } from '@/modules/ai/lib/text/errors'
 import { generateJson } from '@/modules/ai/lib/text/generate'
 import { PROOFREAD_SCHEMA, composeProofreadPrompt } from '@/modules/ai/lib/proofread-prompt'
-import { filterSuggestions, type ProofreadSuggestion } from '@/modules/ai/lib/proofread-suggestions'
+import { readSuggestionList, saidMissingAttachment, type ProofreadSuggestion } from '@/modules/ai/lib/proofread-suggestions'
 
 // What this module publishes at `ai.proofreader`.
 //
@@ -13,9 +13,23 @@ import { filterSuggestions, type ProofreadSuggestion } from '@/modules/ai/lib/pr
 //
 // SERVER ONLY, and the manifest entry says so: this reads a decrypted API key.
 
-export type ProofreadInput = { text: string; subject?: string | null }
+export type ProofreadInput = {
+  text: string
+  subject?: string | null
+  /** How many files are attached. Left out when the caller does not know. */
+  attachmentCount?: number
+  attachmentNames?: string[]
+  /** The caller can apply a change to the subject, so check it too. Without
+   *  this the subject is context only and no suggestion is ever for it. */
+  checkSubject?: boolean
+}
 
-export type ProofreadResult = { suggestions: ProofreadSuggestion[] }
+/** Something to tell the person before the email goes, whatever the suggestions say. */
+export type ProofreadWarning = { kind: 'missing-attachment'; message: string }
+
+export type ProofreadResult = { suggestions: ProofreadSuggestion[]; warnings?: ProofreadWarning[] }
+
+export const MISSING_ATTACHMENT_MESSAGE = 'This email mentions an attachment, but nothing is attached.'
 
 export type AiProofreader = {
   label: string
@@ -46,10 +60,13 @@ export const aiProofreader: AiProofreader = {
       throw new Error(`There is no ${PROVIDER_NAMES[writing.provider]} key on this site yet, so there is nothing to check the email with.`)
     }
 
-    const { system, prompt, checkedText } = composeProofreadPrompt({
+    const { system, prompt, checkedText, checkedSubject } = composeProofreadPrompt({
       text: input.text,
       subject: input.subject,
       instructions: settings.proofreadInstructions,
+      attachmentCount: input.attachmentCount,
+      attachmentNames: input.attachmentNames,
+      checkSubject: input.checkSubject === true,
     })
 
     // A provider's own wording is the useful part - "check the key", "took too
@@ -65,6 +82,14 @@ export const aiProofreader: AiProofreader = {
       temperature: 0,
     })
 
-    return { suggestions: filterSuggestions(json, checkedText) }
+    const { kept, returned } = readSuggestionList(json, checkedText, checkedSubject)
+    // Counts only: never a word of anybody's email in a log.
+    console.info(`[ai] proofread: provider=${writing.provider} model=${writing.model} returned=${returned} kept=${kept.length}`)
+
+    const warnings: ProofreadWarning[] =
+      input.attachmentCount === 0 && saidMissingAttachment(json)
+        ? [{ kind: 'missing-attachment', message: MISSING_ATTACHMENT_MESSAGE }]
+        : []
+    return warnings.length > 0 ? { suggestions: kept, warnings } : { suggestions: kept }
   },
 }

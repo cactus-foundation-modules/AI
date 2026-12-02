@@ -1,6 +1,6 @@
 {
   "name": "ai",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "tablePrefix": "ai_",
   "description": "Every AI key your site uses, in one place. Paste in keys for Google, OpenAI, Claude and ElevenLabs once, and the rest of the site borrows them. On top of that it makes AI product photos in the shop's Images tab, drafts replies to your customers in the inbox, and checks the spelling and grammar of outgoing emails before they are sent.",
   "requiresCoreVersion": "0.5.1763",

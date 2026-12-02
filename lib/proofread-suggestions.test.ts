@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_SUGGESTIONS } from '@/modules/ai/lib/proofread-prompt'
-import { filterSuggestions } from '@/modules/ai/lib/proofread-suggestions'
+import { filterSuggestions, findForgiving, saidMissingAttachment } from '@/modules/ai/lib/proofread-suggestions'
 
 const TEXT = 'Hello Sam, thankyou for your order. We will dispatch it recieved on Monday.'
 
 describe('filterSuggestions', () => {
   it('keeps a good suggestion', () => {
     expect(filterSuggestions({ suggestions: [{ original: 'thankyou', replacement: 'thank you', reason: 'Spelling' }] }, TEXT))
-      .toEqual([{ original: 'thankyou', replacement: 'thank you', reason: 'Spelling' }])
+      .toEqual([{ original: 'thankyou', replacement: 'thank you', reason: 'Spelling', field: 'body' }])
   })
 
   it('drops one whose original is not in the text', () => {
@@ -40,7 +40,7 @@ describe('filterSuggestions', () => {
       { original: 5, replacement: 'x' },
       { original: 'recieved', replacement: 'received' },
     ] }, TEXT)
-    expect(result).toEqual([{ original: 'recieved', replacement: 'received', reason: '' }])
+    expect(result).toEqual([{ original: 'recieved', replacement: 'received', reason: '', field: 'body' }])
   })
 
   it('accepts a bare array from a model that ignored the shape', () => {
@@ -59,5 +59,57 @@ describe('filterSuggestions', () => {
       words.join(' '),
     )
     expect(result).toHaveLength(MAX_SUGGESTIONS)
+  })
+
+  it('keeps one whose quotation has curly quotes or odd spaces, with the exact original', () => {
+    const text = 'We don\u2019t  send\u00A0it\nuntil  Monday, recieved.'
+    const result = filterSuggestions({ suggestions: [
+      { original: "don't send it until Monday", replacement: 'x', reason: '' },
+    ] }, text)
+    expect(result).toHaveLength(1)
+    expect(result[0]!.original).toBe('don\u2019t  send\u00A0it\nuntil  Monday')
+    expect(text.includes(result[0]!.original)).toBe(true)
+  })
+
+  it('still drops one that is not there even when forgiven', () => {
+    expect(filterSuggestions({ suggestions: [{ original: 'goodbye', replacement: 'bye', reason: '' }] }, TEXT)).toEqual([])
+  })
+
+  it('checks subject suggestions against the subject, and only when it was sent', () => {
+    const json = { suggestions: [
+      { original: 'ordr', replacement: 'order', reason: 'Spelling', field: 'subject' },
+      { original: 'thankyou', replacement: 'thank you', reason: 'Spelling', field: 'body' },
+      { original: 'ordr', replacement: 'order', reason: 'Spelling', field: 'body' },
+    ] }
+    const withSubject = filterSuggestions(json, TEXT, 'Your ordr')
+    expect(withSubject.map((s) => s.field)).toEqual(['subject', 'body'])
+    expect(filterSuggestions(json, TEXT, null).map((s) => s.field)).toEqual(['body'])
+  })
+
+  it('treats a missing or odd field as the body', () => {
+    expect(filterSuggestions({ suggestions: [{ original: 'recieved', replacement: 'received', field: 'footer' }] }, TEXT)[0]!.field).toBe('body')
+  })
+})
+
+describe('findForgiving', () => {
+  it('returns the original untouched when it is exact', () => {
+    expect(findForgiving('a b', 'a b')).toBe('a b')
+  })
+  it('maps a normalised hit back to the text', () => {
+    expect(findForgiving('it\u2019s  here', "it's here")).toBe('it\u2019s  here')
+  })
+  it('returns null for nothing', () => {
+    expect(findForgiving('abc', 'xyz')).toBeNull()
+    expect(findForgiving('abc', '   ')).toBeNull()
+  })
+})
+
+describe('saidMissingAttachment', () => {
+  it('is true only for a literal true', () => {
+    expect(saidMissingAttachment({ suggestions: [], missing_attachment: true })).toBe(true)
+    expect(saidMissingAttachment({ missing_attachment: 'true' })).toBe(false)
+    expect(saidMissingAttachment({ suggestions: [] })).toBe(false)
+    expect(saidMissingAttachment([])).toBe(false)
+    expect(saidMissingAttachment(null)).toBe(false)
   })
 })

@@ -7,6 +7,7 @@
 export type SchemaNode =
   | { type: 'string' }
   | { type: 'integer' }
+  | { type: 'boolean' }
   | { type: 'array'; items: SchemaNode; minItems?: number; maxItems?: number }
   | { type: 'object'; properties: Record<string, SchemaNode>; required: string[]; additionalProperties: false }
 
@@ -41,6 +42,8 @@ export function toGoogleSchema(node: SchemaNode): Record<string, unknown> {
       return { type: 'STRING' }
     case 'integer':
       return { type: 'INTEGER' }
+    case 'boolean':
+      return { type: 'BOOLEAN' }
     case 'array':
       return {
         type: 'ARRAY',
@@ -63,6 +66,7 @@ export function toOpenAiSchema(node: SchemaNode): Record<string, unknown> {
   switch (node.type) {
     case 'string':
     case 'integer':
+    case 'boolean':
       return { type: node.type }
     case 'array':
       return { type: 'array', items: toOpenAiSchema(node.items) }
